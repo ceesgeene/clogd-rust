@@ -1,0 +1,8 @@
+[package]
+name = "clogd"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "CLOGD (Compact Log Directives): logging configuration from LOG_* environment variables."
+license = "MIT"
+repository = "https://github.com/clogd/clogd-rust"
