@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  fmt:
+    name: Formatting
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  test:
+    name: Tests (${{ matrix.crate }} ${{ matrix.features }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { crate: clogd, features: "" }
+    defaults:
+      run:
+        working-directory: clogd-rust
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: clogd-rust
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - run: cargo test -p ${{ matrix.crate }} ${{ matrix.features }}
+      - run: cargo clippy -p ${{ matrix.crate }} --all-targets ${{ matrix.features }} -- -D warnings
+
+  text:
+    name: Text
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: pipx run editorconfig-checker
