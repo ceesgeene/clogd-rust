@@ -8,7 +8,7 @@ license = "MIT"
 repository = "https://github.com/clogd/clogd-rust"
 
 [features]
-default = []
+default = ["fields", "patterns", "spans"]
 fields = ["dep:regex"]      # field blocks, vetoes with blocks; =~ needs regex
 patterns = ["dep:regex"]    # ~P, T~P, /regex, include and exclude variables
 spans = ["fields"]          # span blocks hold field filters

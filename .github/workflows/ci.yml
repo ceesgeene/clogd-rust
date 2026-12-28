@@ -25,16 +25,16 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # clogd: Core only, every profile, and each profile alone
+          # clogd: every profile, Core only, and each profile alone
           - { crate: clogd, features: "" }
-          - { crate: clogd, features: "--features fields,patterns,spans" }
-          - { crate: clogd, features: "--features fields" }
-          - { crate: clogd, features: "--features patterns" }
-          - { crate: clogd, features: "--features spans" }
-          # clogd-log: Core with key-values, Core only, and with the profiles
+          - { crate: clogd, features: "--no-default-features" }
+          - { crate: clogd, features: "--no-default-features --features fields" }
+          - { crate: clogd, features: "--no-default-features --features patterns" }
+          - { crate: clogd, features: "--no-default-features --features spans" }
+          # clogd-log: default (fields, patterns, kv), Core only, and without key-values
           - { crate: clogd-log, features: "" }
           - { crate: clogd-log, features: "--no-default-features" }
-          - { crate: clogd-log, features: "--features fields,patterns" }
+          - { crate: clogd-log, features: "--no-default-features --features fields,patterns" }
     defaults:
       run:
         working-directory: clogd-rust

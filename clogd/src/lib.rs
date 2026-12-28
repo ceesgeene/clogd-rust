@@ -13,8 +13,8 @@
 //! assert!(!filter.may_allow(21, "app::health::probe"));
 //! ```
 //!
-//! The Fields, Patterns and Spans profiles are cargo features. Syntax of a profile that is not
-//! compiled in gives `E_UNSUPPORTED`.
+//! The Fields, Patterns and Spans profiles are cargo features, all on by default. Syntax of a
+//! profile that is not compiled in gives `E_UNSUPPORTED`.
 
 use std::borrow::Cow;
 

@@ -5,7 +5,7 @@
 
 | Crate | What |
 | --- | --- |
-| [`clogd`](clogd) | The configuration: reads the variables, compiles a filter per sink. The Fields, Patterns and Spans profiles are cargo features. |
+| [`clogd`](clogd) | The configuration: reads the variables, compiles a filter per sink. The Fields, Patterns and Spans profiles are cargo features, all on by default. |
 | [`clogd-log`](clogd-log) | A global logger for the `log` facade that sends each record to the sinks whose filter passes it. |
 
 ```rust
