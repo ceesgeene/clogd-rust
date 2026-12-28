@@ -33,6 +33,16 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: clogd-rust
+      # The clogd-spec crate (the conformance vectors) comes from the spec repository of the same
+      # owner, until it is published.
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ github.repository_owner }}/clogd-spec
+          path: clogd-spec
+      - name: Use the checked-out clogd-spec
+        run: |
+          mkdir -p .cargo
+          printf '[patch."https://github.com/clogd/clogd-spec"]\nclogd-spec = { path = "%s/clogd-spec" }\n' "$GITHUB_WORKSPACE" > .cargo/config.toml
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy

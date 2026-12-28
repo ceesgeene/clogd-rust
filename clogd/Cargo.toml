@@ -6,3 +6,8 @@ rust-version = "1.75"
 description = "CLOGD (Compact Log Directives): logging configuration from LOG_* environment variables."
 license = "MIT"
 repository = "https://github.com/clogd/clogd-rust"
+
+[dev-dependencies]
+serde_json = "1"
+# The conformance vectors; CLOGD_VECTORS points the runner at a local spec checkout instead.
+clogd-spec = { git = "https://github.com/clogd/clogd-spec", tag = "v0.1.0" }
