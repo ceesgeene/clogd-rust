@@ -26,6 +26,9 @@ jobs:
       matrix:
         include:
           - { crate: clogd, features: "" }
+          # clogd-log: with and without key-values
+          - { crate: clogd-log, features: "" }
+          - { crate: clogd-log, features: "--no-default-features" }
     defaults:
       run:
         working-directory: clogd-rust

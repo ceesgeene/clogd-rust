@@ -1,0 +1,16 @@
+[package]
+name = "clogd-log"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.75"
+description = "CLOGD (Compact Log Directives) for the log crate."
+license = "MIT"
+repository = "https://github.com/clogd/clogd-rust"
+
+[features]
+default = ["kv"]
+kv = ["log/kv"]             # record key-values as fields; without it a record has none
+
+[dependencies]
+clogd = { version = "0.1", path = "../clogd" }
+log = { version = "0.4.21", features = ["std"] }
