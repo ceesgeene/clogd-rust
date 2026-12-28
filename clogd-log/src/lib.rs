@@ -13,7 +13,8 @@
 //! log::info!(target: "my_app::orders", "order {} paid", 1042);
 //! ```
 //!
-//! The `fields` feature passes through to `clogd`; `kv` reads record key-values as fields.
+//! The `fields` and `patterns` features pass through to `clogd`; `kv` reads record key-values as
+//! fields.
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
@@ -266,6 +267,9 @@ pub fn build(builder: clogd::ConfigBuilder, sinks: Sinks) -> Result<Built, clogd
     let mut profiles = vec![Profile::Core];
     if cfg!(feature = "fields") {
         profiles.push(Profile::Fields);
+    }
+    if cfg!(feature = "patterns") {
+        profiles.push(Profile::Patterns);
     }
     let config = builder
         .separator("::")

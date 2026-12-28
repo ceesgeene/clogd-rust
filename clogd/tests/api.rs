@@ -373,6 +373,25 @@ fn a_missing_profile_drops_a_rule_but_stops_a_sink_that_would_lose_a_veto() {
     assert!(config.sinks().is_empty());
 }
 
+#[test]
+#[cfg(feature = "patterns")]
+fn patterns_without_fields() {
+    let config = load(
+        env(&[("LOG_STDERR", "debug, !~\"^Health\"")])
+            .profiles(&[Profile::Core, Profile::Patterns]),
+    );
+    assert!(!allows(
+        &config,
+        "stderr",
+        &rec("app", Level::Info).template("Health check")
+    ));
+    assert!(allows(
+        &config,
+        "stderr",
+        &rec("app", Level::Info).template("Saved")
+    ));
+}
+
 // --- Export and lint ---
 
 #[test]
@@ -413,6 +432,20 @@ fn compact_keeps_a_variable_that_has_a_default() {
 }
 
 #[test]
+#[cfg(feature = "patterns")]
+fn the_suffix_is_exported_as_a_quoted_pattern_item() {
+    let config = load(env(&[("LOG_STDERR", "info/a\"b")]));
+    assert_eq!(
+        config
+            .export_env()
+            .expanded()
+            .get("LOG_STDERR")
+            .map(String::as_str),
+        Some("info, ~\"a\\\"b\"")
+    );
+}
+
+#[test]
 fn lint_lists_unread_variables_on_request_only() {
     let config = load(env(&[
         ("LOG_STDERR", "info"),
@@ -430,6 +463,40 @@ fn lint_lists_unread_variables_on_request_only() {
         lint,
         ["W_UNKNOWN_VARIABLE in LOG_FORMAT: Nothing reads this variable. ()"]
     );
+}
+
+#[test]
+#[cfg(all(feature = "fields", feature = "patterns"))]
+fn native_regexes_are_linted_not_refused() {
+    let config = env(&[(
+        "LOG_STDERR",
+        r#"info, !~"[a&&b]", app{path=~"^/admin\>"}=debug, !~"plain""#,
+    )])
+    .regex(clogd::RegexDialect::Native)
+    .build()
+    .unwrap();
+    assert!(config.diagnostics().is_empty());
+    let lint: Vec<(DiagnosticCode, String)> = config
+        .lint(&[])
+        .into_iter()
+        .map(|d| (d.code, d.text))
+        .collect();
+    assert_eq!(
+        lint,
+        [
+            (DiagnosticCode::NonportableRegex, "[a&&b]".to_string()),
+            (DiagnosticCode::NonportableRegex, r"^/admin\>".to_string())
+        ]
+    );
+}
+
+#[test]
+#[cfg(feature = "patterns")]
+fn portable_refuses_what_native_lints() {
+    let refused = env(&[("LOG_STDERR", r#"info, !~"[a&&b]""#)])
+        .build()
+        .unwrap_err();
+    assert_eq!(refused.diagnostics[0].code, DiagnosticCode::InvalidRegex);
 }
 
 // --- Secret options ---

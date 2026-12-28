@@ -45,14 +45,49 @@ impl PatternVariables {
             .collect()
     }
 
+    /// Excludes, plus one veto that drops records matching no include.
+    #[cfg(feature = "patterns")]
+    pub fn vetoes(&self, d: &Diagnostics, dialect: RegexDialect) -> Vec<Vec<Condition>> {
+        let mut vetoes = self.exclude_vetoes(d, dialect);
+        let includes = self.include_conditions(d, dialect);
+        if !includes.is_empty() {
+            vetoes.push(includes);
+        }
+        vetoes
+    }
+
+    /// One veto per exclude variable: the template matches P.
+    #[cfg(feature = "patterns")]
+    pub fn exclude_vetoes(&self, d: &Diagnostics, dialect: RegexDialect) -> Vec<Vec<Condition>> {
+        self.exclude
+            .iter()
+            .filter(|(_, p)| !p.is_empty()) // empty = disabled
+            .filter_map(|(v, p)| crate::patterns::condition(p, false, v, d, dialect))
+            .map(|c| vec![c])
+            .collect()
+    }
+
+    /// "The template does not match P" per include variable; the caller ANDs them into one veto.
+    #[cfg(feature = "patterns")]
+    pub fn include_conditions(&self, d: &Diagnostics, dialect: RegexDialect) -> Vec<Condition> {
+        self.include
+            .iter()
+            .filter(|(_, p)| !p.is_empty())
+            .filter_map(|(v, p)| crate::patterns::condition(p, true, v, d, dialect))
+            .collect()
+    }
+
+    #[cfg(not(feature = "patterns"))]
     pub fn vetoes(&self, _d: &Diagnostics, _dialect: RegexDialect) -> Vec<Vec<Condition>> {
         unreachable!("checked with has(Profile::Patterns)")
     }
 
+    #[cfg(not(feature = "patterns"))]
     pub fn exclude_vetoes(&self, _d: &Diagnostics, _dialect: RegexDialect) -> Vec<Vec<Condition>> {
         unreachable!("checked with has(Profile::Patterns)")
     }
 
+    #[cfg(not(feature = "patterns"))]
     pub fn include_conditions(&self, _d: &Diagnostics, _dialect: RegexDialect) -> Vec<Condition> {
         unreachable!("checked with has(Profile::Patterns)")
     }

@@ -13,8 +13,8 @@
 //! assert!(!filter.may_allow(21, "app::health::probe"));
 //! ```
 //!
-//! The Fields profile is a cargo feature. Syntax of a profile that is not compiled in gives
-//! `E_UNSUPPORTED`.
+//! The Fields and Patterns profiles are cargo features. Syntax of a profile that is not compiled
+//! in gives `E_UNSUPPORTED`.
 
 use std::borrow::Cow;
 
@@ -30,7 +30,9 @@ mod levels;
 mod name;
 mod parser;
 mod pattern_vars;
-#[cfg(feature = "fields")]
+#[cfg(feature = "patterns")]
+mod patterns;
+#[cfg(any(feature = "fields", feature = "patterns"))]
 mod regex_dialect;
 mod rule;
 mod scanner;
@@ -87,7 +89,7 @@ impl Profile {
         match self {
             Profile::Core => true,
             Profile::Fields => cfg!(feature = "fields"),
-            Profile::Patterns => false,
+            Profile::Patterns => cfg!(feature = "patterns"),
             Profile::Spans => false,
         }
     }

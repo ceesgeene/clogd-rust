@@ -775,10 +775,23 @@ impl<'a> Parser<'a> {
             .collect()
     }
 
+    #[cfg(feature = "patterns")]
+    fn template(&self, regex: &str, negate: bool, variable: &str) -> Option<Condition> {
+        crate::patterns::condition(regex, negate, variable, self.d, self.profiles.regex)
+    }
+
+    #[cfg(not(feature = "patterns"))]
     fn template(&self, _regex: &str, _negate: bool, _variable: &str) -> Option<Condition> {
         unreachable!("checked with has(Profile::Patterns)")
     }
 
+    /// Reads one or more `~P` / `!~P`: (negate, regex); `None` after a reported error.
+    #[cfg(feature = "patterns")]
+    fn patterns(&self, text: &str, variable: &str) -> Option<Vec<(bool, String)>> {
+        crate::patterns::parse(text, variable, self.d)
+    }
+
+    #[cfg(not(feature = "patterns"))]
     fn patterns(&self, _text: &str, _variable: &str) -> Option<Vec<(bool, String)>> {
         unreachable!("checked with has(Profile::Patterns)")
     }

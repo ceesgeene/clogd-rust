@@ -128,7 +128,7 @@ impl Diagnostics {
     }
 
     /// A finding for `Config::lint()` only, such as `W_NONPORTABLE_REGEX`.
-    #[cfg_attr(not(feature = "fields"), allow(dead_code))]
+    #[cfg_attr(not(any(feature = "fields", feature = "patterns")), allow(dead_code))]
     pub(crate) fn lint(
         &self,
         code: DiagnosticCode,

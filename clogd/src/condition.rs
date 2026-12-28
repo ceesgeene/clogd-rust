@@ -1,6 +1,8 @@
 //! What rules and vetoes test on a record. The core builds channel vetoes; the profile modules
 //! build field, span and template conditions.
 
+use std::borrow::Cow;
+
 use crate::{glob, Record};
 
 /// One record as the conditions see it.
@@ -9,11 +11,24 @@ pub(crate) struct Lookup<'r> {
     pub separator: Option<&'r str>,
 }
 
+impl<'r> Lookup<'r> {
+    /// The record's template, or its message when the logging library keeps no format string.
+    #[cfg_attr(not(feature = "patterns"), allow(dead_code))]
+    pub fn template(&self) -> Cow<'r, str> {
+        match self.record.template() {
+            Some(t) => Cow::Borrowed(t),
+            None => self.record.message(),
+        }
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) enum Condition {
     Channel(ChannelMatch),
     #[cfg(feature = "fields")]
     Field(crate::fields::FieldFilter),
+    #[cfg(feature = "patterns")]
+    Template(crate::patterns::TemplatePattern),
 }
 
 impl Condition {
@@ -23,6 +38,8 @@ impl Condition {
             Condition::Channel(_) => 1,
             #[cfg(feature = "fields")]
             Condition::Field(f) => f.weight(),
+            #[cfg(feature = "patterns")]
+            Condition::Template(_) => 1,
         }
     }
 
@@ -31,6 +48,8 @@ impl Condition {
             Condition::Channel(c) => c.matches_channel(lookup.record.channel(), lookup.separator),
             #[cfg(feature = "fields")]
             Condition::Field(f) => f.matches(lookup),
+            #[cfg(feature = "patterns")]
+            Condition::Template(t) => t.matches(&lookup.template()),
         }
     }
 

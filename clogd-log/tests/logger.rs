@@ -139,6 +139,37 @@ fn span_blocks_are_unsupported() {
 }
 
 #[test]
+#[cfg(feature = "patterns")]
+fn the_template_is_the_literal_of_a_message_without_arguments() {
+    let (built, a, _) = logger(&[
+        ("LOG_SINKS", "a"),
+        ("LOG_A", "info, !~\"^order \\\\d+ paid$\""),
+    ]);
+    send(
+        &built.logger,
+        "app",
+        Level::Info,
+        format_args!("order 7 paid"),
+    );
+    send(
+        &built.logger,
+        "app",
+        Level::Info,
+        format_args!("order {} paid", 8),
+    );
+    // A literal is its own template and is vetoed; with an argument there is no template,
+    // so the formatted message is tested and vetoed too.
+    assert!(a.lines().is_empty());
+    send(
+        &built.logger,
+        "app",
+        Level::Info,
+        format_args!("order {} shipped", 9),
+    );
+    assert_eq!(a.lines(), ["app INFO order 9 shipped"]);
+}
+
+#[test]
 #[cfg(all(feature = "kv", feature = "fields"))]
 fn key_values_are_fields() {
     let (built, a, _) = logger(&[
