@@ -241,6 +241,33 @@ fn level_only_filters_need_no_record_and_read_no_field() {
 }
 
 #[test]
+#[cfg(feature = "fields")]
+fn a_condition_rule_or_veto_needs_the_record() {
+    let filter = load(env(&[("LOG_STDERR", "warning, app{uid=1}=debug")]))
+        .filter("stderr")
+        .unwrap();
+    assert!(filter.needs_record());
+    let filter = load(env(&[("LOG_STDERR", "warning, !app{uid=1}")]))
+        .filter("stderr")
+        .unwrap();
+    assert!(filter.needs_record());
+    assert!(!filter.allows(&rec("app", Level::Error).field("uid", "1")));
+    assert!(filter.allows(&rec("app", Level::Error).field("uid", "2")));
+}
+
+#[test]
+#[cfg(feature = "fields")]
+fn may_allow_joins_the_ranges_of_condition_rules() {
+    let filter = load(env(&[("LOG_STDERR", "error, app{uid=1}=debug")]))
+        .filter("stderr")
+        .unwrap();
+    assert!(filter.may_allow(5, "app"));
+    assert!(!filter.may_allow(5, "php"));
+    assert!(filter.allows(&rec("app", Level::Debug).field("uid", "1")));
+    assert!(!filter.allows(&rec("app", Level::Debug).field("uid", "2")));
+}
+
+#[test]
 fn a_range_ends_with_the_band_of_its_max() {
     let filter = load(env(&[("LOG_STDERR", "off, app=info..warning")]))
         .filter("stderr")

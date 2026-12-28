@@ -9,8 +9,9 @@ repository = "https://github.com/clogd/clogd-rust"
 
 [features]
 default = ["kv"]
+fields = ["clogd/fields"]
 kv = ["log/kv"]             # record key-values as fields; without it a record has none
 
 [dependencies]
-clogd = { version = "0.1", path = "../clogd" }
+clogd = { version = "0.1", path = "../clogd", default-features = false }
 log = { version = "0.4.21", features = ["std"] }

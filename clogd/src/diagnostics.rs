@@ -127,6 +127,29 @@ impl Diagnostics {
         }
     }
 
+    /// A finding for `Config::lint()` only, such as `W_NONPORTABLE_REGEX`.
+    #[cfg_attr(not(feature = "fields"), allow(dead_code))]
+    pub(crate) fn lint(
+        &self,
+        code: DiagnosticCode,
+        variable: &str,
+        text: &str,
+        message: impl Into<String>,
+    ) {
+        let mut lint = self.lint.borrow_mut();
+        if !lint
+            .iter()
+            .any(|x| x.code == code && x.variable == variable && x.text == text)
+        {
+            lint.push(Diagnostic {
+                code,
+                variable: variable.to_string(),
+                text: text.to_string(),
+                message: message.into(),
+            });
+        }
+    }
+
     pub(crate) fn linted(&self) -> Vec<Diagnostic> {
         self.lint.borrow().clone()
     }

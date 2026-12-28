@@ -139,6 +139,44 @@ fn span_blocks_are_unsupported() {
 }
 
 #[test]
+#[cfg(all(feature = "kv", feature = "fields"))]
+fn key_values_are_fields() {
+    let (built, a, _) = logger(&[
+        ("LOG_SINKS", "a"),
+        ("LOG_A", "warning, app{order=1042}=debug"),
+    ]);
+    let kvs: &[(&str, i32)] = &[("order", 1042)];
+    let other: &[(&str, i32)] = &[("order", 7)];
+    for (kv, message) in [(kvs, "kept"), (other, "dropped")] {
+        let meta = Metadata::builder()
+            .target("app")
+            .level(Level::Debug)
+            .build();
+        assert!(built.logger.enabled(&meta));
+        built.logger.log(
+            &Record::builder()
+                .metadata(meta)
+                .args(format_args!("{message}"))
+                .key_values(&kv)
+                .build(),
+        );
+    }
+    assert_eq!(a.lines(), ["app DEBUG kept"]);
+}
+
+#[test]
+#[cfg(all(not(feature = "kv"), feature = "fields"))]
+fn without_kv_a_record_has_no_fields() {
+    let (built, a, _) = logger(&[
+        ("LOG_SINKS", "a"),
+        ("LOG_A", "warning, app{order=1042}=debug"),
+    ]);
+    send(&built.logger, "app", Level::Debug, format_args!("dropped"));
+    assert!(a.lines().is_empty());
+}
+
+#[test]
+#[cfg(not(feature = "fields"))]
 fn without_fields_field_blocks_are_unsupported() {
     let built = build(
         Config::builder()

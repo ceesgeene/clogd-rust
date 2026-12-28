@@ -646,8 +646,52 @@ impl<'a> Parser<'a> {
         (target.to_string(), Some(vec![conditions]))
     }
 
+    /// The filters of one field block `{…}` as conditions.
+    #[cfg(feature = "fields")]
+    fn field_block(&self, text: &str, variable: &str) -> Option<Vec<Condition>> {
+        Some(
+            self.filters(text, &format!("{{{text}}}"), variable)?
+                .into_iter()
+                .map(Condition::Field)
+                .collect(),
+        )
+    }
+
+    #[cfg(not(feature = "fields"))]
     fn field_block(&self, _text: &str, _variable: &str) -> Option<Vec<Condition>> {
         unreachable!("checked with has(Profile::Fields)")
+    }
+
+    /// The filters of one `{…}`; `None` after a reported error.
+    #[cfg(feature = "fields")]
+    fn filters(
+        &self,
+        text: &str,
+        target: &str,
+        variable: &str,
+    ) -> Option<Vec<crate::fields::FieldFilter>> {
+        let mut filters = Vec::new();
+        for part in scanner::split(text, b',') {
+            if part.is_empty() {
+                continue;
+            }
+            filters.push(crate::fields::FieldFilter::parse(
+                part,
+                variable,
+                self.d,
+                self.profiles.regex,
+            )?);
+        }
+        if filters.is_empty() {
+            self.d.add(
+                DiagnosticCode::InvalidFieldBlock,
+                variable,
+                target,
+                "Empty field block.",
+            );
+            return None;
+        }
+        Some(filters)
     }
 
     fn span(&self, _text: &str, _variable: &str) -> Option<Condition> {

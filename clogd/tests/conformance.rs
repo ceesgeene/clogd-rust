@@ -12,7 +12,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use clogd::{Config, ConfigError, Diagnostic, Levels, OnError, Profile, Record};
+use clogd::{Config, ConfigError, Diagnostic, Levels, OnError, Profile, Record, RegexDialect};
 use serde_json::{Map, Value};
 
 /// A record from a vector case. Fields named "message" or "template" are ordinary fields. Dotted
@@ -173,6 +173,9 @@ fn build(
     }
     if let Some(separator) = vector["separator"].as_str() {
         builder = builder.separator(separator);
+    }
+    if vector["regex"].as_str() == Some("native") {
+        builder = builder.regex(RegexDialect::Native);
     }
     match builder.build() {
         Ok(config) => {

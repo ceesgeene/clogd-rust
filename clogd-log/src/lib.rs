@@ -13,7 +13,7 @@
 //! log::info!(target: "my_app::orders", "order {} paid", 1042);
 //! ```
 //!
-//! The `kv` feature reads record key-values as fields.
+//! The `fields` feature passes through to `clogd`; `kv` reads record key-values as fields.
 
 use std::borrow::Cow;
 use std::cell::OnceCell;
@@ -22,6 +22,7 @@ use std::fmt;
 use std::io::Write as _;
 use std::sync::Arc;
 
+use clogd::Profile;
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
 /// A `log` level on CLOGD's severity scale.
@@ -254,14 +255,23 @@ pub struct Built {
 /// Loads the configuration and builds one logger per active sink. A sink that passes nothing is
 /// not built; a factory error skips the sink and is returned in `errors`.
 ///
-/// Sets the `::` separator and the available sinks and their options on the builder.
+/// Sets the `::` separator, the available sinks and their options, and the profiles this crate
+/// was built with (never Spans) on the builder.
 pub fn build(builder: clogd::ConfigBuilder, sinks: Sinks) -> Result<Built, clogd::ConfigError> {
     let available: Vec<(String, Vec<String>)> = sinks
         .factories
         .iter()
         .map(|(name, (_, options))| (name.clone(), options.clone()))
         .collect();
-    let config = builder.separator("::").available(available).build()?;
+    let mut profiles = vec![Profile::Core];
+    if cfg!(feature = "fields") {
+        profiles.push(Profile::Fields);
+    }
+    let config = builder
+        .separator("::")
+        .available(available)
+        .profiles(&profiles)
+        .build()?;
 
     let mut built = Vec::new();
     let mut errors = Vec::new();

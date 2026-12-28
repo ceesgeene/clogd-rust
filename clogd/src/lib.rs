@@ -13,8 +13,8 @@
 //! assert!(!filter.may_allow(21, "app::health::probe"));
 //! ```
 //!
-//! The crate implements the Core profile. Syntax of the extended profiles (Fields, Patterns
-//! and Spans) gives `E_UNSUPPORTED`.
+//! The Fields profile is a cargo feature. Syntax of a profile that is not compiled in gives
+//! `E_UNSUPPORTED`.
 
 use std::borrow::Cow;
 
@@ -22,12 +22,16 @@ mod condition;
 mod config;
 mod diagnostics;
 mod export;
+#[cfg(feature = "fields")]
+mod fields;
 mod filter;
 mod glob;
 mod levels;
 mod name;
 mod parser;
 mod pattern_vars;
+#[cfg(feature = "fields")]
+mod regex_dialect;
 mod rule;
 mod scanner;
 
@@ -78,9 +82,14 @@ impl Profile {
         }
     }
 
-    /// Whether this build of the crate has the profile: Core only, for now.
+    /// Whether this build of the crate has the profile: Core always, the others by cargo feature.
     pub fn compiled(self) -> bool {
-        matches!(self, Profile::Core)
+        match self {
+            Profile::Core => true,
+            Profile::Fields => cfg!(feature = "fields"),
+            Profile::Patterns => false,
+            Profile::Spans => false,
+        }
     }
 }
 
@@ -97,22 +106,38 @@ pub enum OnError {
     Drop,
 }
 
-/// The extended profiles a configuration implements.
+/// Which regular expressions field filters and patterns accept. Set in code with
+/// `ConfigBuilder::regex()`, never by a variable.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum RegexDialect {
+    /// The RE2-compatible subset, what RE2 and PCRE read the same way: a pattern outside it is
+    /// `E_INVALID_REGEX`.
+    #[default]
+    Portable,
+    /// The `regex` crate as is, with no subset check: only a pattern it cannot compile is
+    /// `E_INVALID_REGEX`. `Config::lint()` reports a pattern outside the subset as
+    /// `W_NONPORTABLE_REGEX`.
+    Native,
+}
+
+/// The extended profiles a configuration implements, and the regex dialect they use.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Profiles {
     fields: bool,
     patterns: bool,
     spans: bool,
+    pub(crate) regex: RegexDialect,
 }
 
 impl Profiles {
     /// The compiled-in profiles, narrowed to `requested` when given.
-    fn select(requested: Option<&[Profile]>) -> Self {
+    fn select(requested: Option<&[Profile]>, regex: RegexDialect) -> Self {
         let on = |p: Profile| p.compiled() && requested.map_or(true, |r| r.contains(&p));
         let profiles = Self {
             fields: on(Profile::Fields),
             patterns: on(Profile::Patterns),
             spans: on(Profile::Spans),
+            regex,
         };
         assert!(
             !profiles.spans || profiles.fields,

@@ -2,6 +2,7 @@
 
 use crate::condition::Condition;
 use crate::diagnostics::Diagnostics;
+use crate::RegexDialect;
 
 pub(crate) struct PatternVariables {
     /// (variable as shown in diagnostics, pattern)
@@ -44,15 +45,15 @@ impl PatternVariables {
             .collect()
     }
 
-    pub fn vetoes(&self, _d: &Diagnostics) -> Vec<Vec<Condition>> {
+    pub fn vetoes(&self, _d: &Diagnostics, _dialect: RegexDialect) -> Vec<Vec<Condition>> {
         unreachable!("checked with has(Profile::Patterns)")
     }
 
-    pub fn exclude_vetoes(&self, _d: &Diagnostics) -> Vec<Vec<Condition>> {
+    pub fn exclude_vetoes(&self, _d: &Diagnostics, _dialect: RegexDialect) -> Vec<Vec<Condition>> {
         unreachable!("checked with has(Profile::Patterns)")
     }
 
-    pub fn include_conditions(&self, _d: &Diagnostics) -> Vec<Condition> {
+    pub fn include_conditions(&self, _d: &Diagnostics, _dialect: RegexDialect) -> Vec<Condition> {
         unreachable!("checked with has(Profile::Patterns)")
     }
 }

@@ -25,10 +25,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # clogd: Core only, and with the Fields profile
           - { crate: clogd, features: "" }
-          # clogd-log: with and without key-values
+          - { crate: clogd, features: "--features fields" }
+          # clogd-log: Core with key-values, Core only, and with the profile
           - { crate: clogd-log, features: "" }
           - { crate: clogd-log, features: "--no-default-features" }
+          - { crate: clogd-log, features: "--features fields" }
     defaults:
       run:
         working-directory: clogd-rust

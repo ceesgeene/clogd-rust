@@ -10,7 +10,9 @@ use crate::export::{EnvExport, REDACTED};
 use crate::filter::Filter;
 use crate::parser::Parser;
 use crate::pattern_vars::PatternVariables;
-use crate::{glob, name, scanner, ConfigError, Diagnostic, Levels, OnError, Profile, Profiles};
+use crate::{
+    glob, name, scanner, ConfigError, Diagnostic, Levels, OnError, Profile, Profiles, RegexDialect,
+};
 
 const RESERVED_SINKS: [&str; 7] = [
     "sinks", "context", "level", "group", "include", "exclude", "clogd",
@@ -203,6 +205,7 @@ pub struct ConfigBuilder {
     separator: Option<String>,
     levels: Levels,
     profiles: Option<Vec<Profile>>,
+    regex: RegexDialect,
     on_error: OnError,
     env: Option<Vec<(String, String)>>,
 }
@@ -217,6 +220,7 @@ impl Default for ConfigBuilder {
             separator: None,
             levels: Levels::new(),
             profiles: None,
+            regex: RegexDialect::Portable,
             on_error: OnError::Throw,
             env: None,
         }
@@ -252,6 +256,7 @@ impl fmt::Debug for ConfigBuilder {
             .field("context", &self.context)
             .field("separator", &self.separator)
             .field("profiles", &self.profiles)
+            .field("regex", &self.regex)
             .field("on_error", &self.on_error)
             .field(
                 "env",
@@ -337,6 +342,12 @@ impl ConfigBuilder {
         self
     }
 
+    /// The dialect of field regexes and patterns: the portable subset by default.
+    pub fn regex(mut self, dialect: RegexDialect) -> Self {
+        self.regex = dialect;
+        self
+    }
+
     /// Default `Throw`.
     pub fn on_error(mut self, on_error: OnError) -> Self {
         self.on_error = on_error;
@@ -361,7 +372,7 @@ impl ConfigBuilder {
     ///
     /// When `profiles()` names Spans without Fields: span blocks hold field filters.
     pub fn build(self) -> Result<Config, ConfigError> {
-        let profiles = Profiles::select(self.profiles.as_deref());
+        let profiles = Profiles::select(self.profiles.as_deref(), self.regex);
         let d = Diagnostics::default();
         let levels = &self.levels;
         let available: Option<Vec<(String, Vec<SinkOption>)>> = self.available.map(|a| {
@@ -683,7 +694,7 @@ impl ConfigBuilder {
         }
         let before = d.count();
         let global_vetoes = if has_patterns {
-            global_patterns.vetoes(&d)
+            global_patterns.vetoes(&d, profiles.regex)
         } else {
             Vec::new()
         };
@@ -719,8 +730,8 @@ impl ConfigBuilder {
             let mut includes = Vec::new();
             if has_patterns {
                 let before = d.count();
-                vetoes.extend(scope.exclude_vetoes(&d));
-                includes = scope.include_conditions(&d);
+                vetoes.extend(scope.exclude_vetoes(&d, profiles.regex));
+                includes = scope.include_conditions(&d, profiles.regex);
                 if stops && d.count() > before {
                     continue; // an include or exclude variable of this sink is invalid
                 }

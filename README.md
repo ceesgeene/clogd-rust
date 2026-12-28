@@ -5,7 +5,7 @@
 
 | Crate | What |
 | --- | --- |
-| [`clogd`](clogd) | The configuration: reads the variables, compiles a filter per sink. It implements the Core profile. |
+| [`clogd`](clogd) | The configuration: reads the variables, compiles a filter per sink. The Fields profile is a cargo feature. |
 | [`clogd-log`](clogd-log) | A global logger for the `log` facade that sends each record to the sinks whose filter passes it. |
 
 ```rust

@@ -12,6 +12,8 @@ pub(crate) struct Lookup<'r> {
 #[derive(Clone, Debug)]
 pub(crate) enum Condition {
     Channel(ChannelMatch),
+    #[cfg(feature = "fields")]
+    Field(crate::fields::FieldFilter),
 }
 
 impl Condition {
@@ -19,12 +21,16 @@ impl Condition {
     pub fn weight(&self) -> usize {
         match self {
             Condition::Channel(_) => 1,
+            #[cfg(feature = "fields")]
+            Condition::Field(f) => f.weight(),
         }
     }
 
     pub fn matches(&self, lookup: &Lookup<'_>) -> bool {
         match self {
             Condition::Channel(c) => c.matches_channel(lookup.record.channel(), lookup.separator),
+            #[cfg(feature = "fields")]
+            Condition::Field(f) => f.matches(lookup),
         }
     }
 
