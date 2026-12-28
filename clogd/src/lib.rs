@@ -13,8 +13,8 @@
 //! assert!(!filter.may_allow(21, "app::health::probe"));
 //! ```
 //!
-//! The Fields and Patterns profiles are cargo features. Syntax of a profile that is not compiled
-//! in gives `E_UNSUPPORTED`.
+//! The Fields, Patterns and Spans profiles are cargo features. Syntax of a profile that is not
+//! compiled in gives `E_UNSUPPORTED`.
 
 use std::borrow::Cow;
 
@@ -36,12 +36,14 @@ mod patterns;
 mod regex_dialect;
 mod rule;
 mod scanner;
+mod spans;
 
 pub use config::{Config, ConfigBuilder, Directive, SinkOption};
 pub use diagnostics::{ConfigError, Diagnostic, DiagnosticCode};
 pub use export::{EnvExport, REDACTED};
 pub use filter::Filter;
 pub use levels::{InvalidLevel, Level, Levels};
+pub use spans::{NoSpans, OwnedSpans, Spans};
 
 /// What an adapter provides for one log record.
 pub trait Record {
@@ -59,6 +61,10 @@ pub trait Record {
     /// The record's own fields, as text: numbers as digits, booleans as `true`/`false`.
     /// `None` = missing; an empty value counts as missing too. Dotted paths reach nested values.
     fn field(&self, path: &str) -> Option<Cow<'_, str>>;
+    /// The spans around the record. Only called for span blocks.
+    fn spans(&self) -> &dyn Spans {
+        &NoSpans
+    }
 }
 
 /// The spec's conformance profiles.
@@ -90,7 +96,7 @@ impl Profile {
             Profile::Core => true,
             Profile::Fields => cfg!(feature = "fields"),
             Profile::Patterns => cfg!(feature = "patterns"),
-            Profile::Spans => false,
+            Profile::Spans => cfg!(feature = "spans"),
         }
     }
 }

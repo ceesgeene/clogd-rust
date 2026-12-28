@@ -13,8 +13,8 @@
 //! log::info!(target: "my_app::orders", "order {} paid", 1042);
 //! ```
 //!
-//! The `fields` and `patterns` features pass through to `clogd`; `kv` reads record key-values as
-//! fields.
+//! `log` has no spans, so span blocks give `E_UNSUPPORTED`. The `fields` and `patterns` features
+//! pass through to `clogd`; `kv` reads record key-values as fields.
 
 use std::borrow::Cow;
 use std::cell::OnceCell;

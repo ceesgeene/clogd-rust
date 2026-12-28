@@ -694,6 +694,60 @@ impl<'a> Parser<'a> {
         Some(filters)
     }
 
+    /// A span block: `[name]`, `[name{…}]` or `[{…}]` (any span). The name may be a glob or quoted.
+    #[cfg(feature = "spans")]
+    fn span(&self, text: &str, variable: &str) -> Option<Condition> {
+        let block = format!("[{text}]");
+        let brace = scanner::block_start(text).filter(|&o| text.as_bytes()[o] == b'{');
+        let head = scanner::trim(match brace {
+            Some(o) => &text[..o],
+            None => text,
+        });
+        let mut body = Vec::new();
+        if let Some(o) = brace {
+            body = self.filters(&text[o + 1..text.len() - 1], &block, variable)?;
+        } else if head.is_empty() {
+            self.d.add(
+                DiagnosticCode::InvalidFieldBlock,
+                variable,
+                &block,
+                "Empty span block.",
+            );
+            return None;
+        }
+
+        let name = if head.is_empty() { "*" } else { head };
+        let quoted = name.starts_with('"');
+        if !quoted && name.contains(['=', '~', '|', '[', ']', '{', '}', '"']) {
+            let message = if name.contains('|') {
+                "One span per block; repeat the rule for alternatives."
+            } else {
+                "A span block holds a span name, then optional {field=value}; record fields follow the block: name[span]{field=value}."
+            };
+            self.d
+                .add(DiagnosticCode::InvalidFieldBlock, variable, &block, message);
+            return None;
+        }
+        if !quoted && name != "*" && !is_span_name(name) {
+            self.d.add(
+                DiagnosticCode::InvalidFieldBlock,
+                variable,
+                &block,
+                "Not a span name.",
+            );
+            return None;
+        }
+        let name = if quoted {
+            scanner::unquote(name)
+        } else {
+            name.to_string()
+        };
+        Some(Condition::Field(crate::fields::FieldFilter::span(
+            name, body,
+        )))
+    }
+
+    #[cfg(not(feature = "spans"))]
     fn span(&self, _text: &str, _variable: &str) -> Option<Condition> {
         unreachable!("checked with has(Profile::Spans)")
     }
@@ -838,6 +892,18 @@ impl<'a> Parser<'a> {
             .insert(group_name.to_string(), Some(group.clone()));
         Some(group)
     }
+}
+
+/// `^[A-Za-z0-9_*?][A-Za-z0-9_.:/*?-]*$`
+#[cfg(feature = "spans")]
+fn is_span_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    let first = |c: u8| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'*' | b'?');
+    !b.is_empty()
+        && first(b[0])
+        && b[1..]
+            .iter()
+            .all(|&c| first(c) || matches!(c, b'.' | b':' | b'/' | b'-'))
 }
 
 /// True when `item` is a pattern item: `~P` or `!~P` at the start of an item.

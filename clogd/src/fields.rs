@@ -31,6 +31,11 @@ enum Op {
     Equals(Vec<Value>),
     Regex(Regex),
     Compare(Compare, f64),
+    #[cfg(feature = "spans")]
+    Span {
+        name: String,
+        inner: Vec<FieldFilter>,
+    },
 }
 
 #[derive(Clone, Debug)]
@@ -42,9 +47,24 @@ pub(crate) struct FieldFilter {
 }
 
 impl FieldFilter {
-    /// One filter.
+    /// Inside a span named `name` (glob allowed, `*` = any) whose fields match all of `inner`.
+    #[cfg(feature = "spans")]
+    pub fn span(name: String, inner: Vec<FieldFilter>) -> Self {
+        Self {
+            field: String::new(),
+            op: Op::Span { name, inner },
+            negate: false,
+            optional: false,
+        }
+    }
+
+    /// One, plus one per filter inside a span block.
     pub fn weight(&self) -> usize {
-        1
+        match &self.op {
+            #[cfg(feature = "spans")]
+            Op::Span { inner, .. } => 1 + inner.len(),
+            _ => 1,
+        }
     }
 
     pub fn parse(
@@ -175,6 +195,16 @@ impl FieldFilter {
     }
 
     pub fn matches(&self, lookup: &Lookup<'_>) -> bool {
+        #[cfg(feature = "spans")]
+        if let Op::Span { name, inner } = &self.op {
+            let spans = lookup.record.spans();
+            return spans.names().iter().enumerate().any(|(depth, span)| {
+                (*span == name || (glob::is_glob(name) && glob::matches(name, span)))
+                    && inner
+                        .iter()
+                        .all(|f| f.matches_value(spans.field(depth, &f.field)))
+            });
+        }
         self.matches_value(lookup.record.field(&self.field))
     }
 
@@ -205,6 +235,8 @@ impl FieldFilter {
                 Value::Range(min, max) => numeric(&value).is_some_and(|n| n >= *min && n <= *max),
                 Value::Text(t) => *t == *value || (glob::is_glob(t) && glob::matches(t, &value)),
             }),
+            #[cfg(feature = "spans")]
+            Op::Span { .. } => false,
         };
         hit != self.negate
     }

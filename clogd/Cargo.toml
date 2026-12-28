@@ -11,6 +11,7 @@ repository = "https://github.com/clogd/clogd-rust"
 default = []
 fields = ["dep:regex"]      # field blocks, vetoes with blocks; =~ needs regex
 patterns = ["dep:regex"]    # ~P, T~P, /regex, include and exclude variables
+spans = ["fields"]          # span blocks hold field filters
 
 [dependencies]
 regex = { version = "1", optional = true }

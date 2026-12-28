@@ -12,7 +12,10 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
-use clogd::{Config, ConfigError, Diagnostic, Levels, OnError, Profile, Record, RegexDialect};
+use clogd::{
+    Config, ConfigError, Diagnostic, Levels, OnError, OwnedSpans, Profile, Record, RegexDialect,
+    Spans,
+};
 use serde_json::{Map, Value};
 
 /// A record from a vector case. Fields named "message" or "template" are ordinary fields. Dotted
@@ -23,6 +26,7 @@ struct VectorRecord {
     message: String,
     template: Option<String>,
     fields: Map<String, Value>,
+    spans: OwnedSpans,
 }
 
 impl Record for VectorRecord {
@@ -57,6 +61,10 @@ impl Record for VectorRecord {
         }
         value.and_then(text)
     }
+
+    fn spans(&self) -> &dyn Spans {
+        &self.spans
+    }
 }
 
 /// A JSON scalar as text: numbers as digits (2.0 as "2"), booleans as true/false. Objects,
@@ -71,6 +79,25 @@ fn text(value: &Value) -> Option<Cow<'_, str>> {
             _ => n.to_string(),
         })),
         _ => None,
+    }
+}
+
+/// Nested span fields under their dotted path, as `OwnedSpans` holds them.
+fn flatten(prefix: &str, fields: &Map<String, Value>, out: &mut BTreeMap<String, String>) {
+    for (key, value) in fields {
+        let path = if prefix.is_empty() {
+            key.clone()
+        } else {
+            format!("{prefix}.{key}")
+        };
+        match value {
+            Value::Object(nested) => flatten(&path, nested, out),
+            other => {
+                if let Some(t) = text(other) {
+                    out.insert(path, t.into_owned());
+                }
+            }
+        }
     }
 }
 
@@ -200,12 +227,21 @@ fn check_cases(vector: &Value, config: &Config, label: &str, failures: &mut Vec<
             failures.push(format!("{label}case {i}: unknown level {level}"));
             continue;
         };
+        let mut spans = OwnedSpans::new();
+        for span in case["spans"].as_array().into_iter().flatten() {
+            let mut fields = BTreeMap::new();
+            if let Some(f) = span["fields"].as_object() {
+                flatten("", f, &mut fields);
+            }
+            spans.push(span["name"].as_str().unwrap_or(""), fields);
+        }
         let record = VectorRecord {
             channel: case["channel"].as_str().unwrap_or("").to_string(),
             level: severity,
             message: case["message"].as_str().unwrap_or("").to_string(),
             template: case["template"].as_str().map(str::to_string),
             fields: case["fields"].as_object().cloned().unwrap_or_default(),
+            spans,
         };
         let allowed = config
             .filter(sink)

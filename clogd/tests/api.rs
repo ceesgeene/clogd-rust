@@ -6,8 +6,8 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use clogd::{
-    Config, ConfigBuilder, DiagnosticCode, Level, Levels, OnError, Profile, Record, SinkOption,
-    REDACTED,
+    Config, ConfigBuilder, DiagnosticCode, Level, Levels, OnError, OwnedSpans, Profile, Record,
+    SinkOption, Spans, REDACTED,
 };
 
 /// A record with string fields; counts field lookups so tests can see the fast path.
@@ -17,6 +17,7 @@ struct Rec {
     level: u8,
     template: Option<String>,
     fields: BTreeMap<String, String>,
+    spans: OwnedSpans,
     lookups: AtomicUsize,
 }
 
@@ -38,6 +39,11 @@ impl Rec {
 
     fn template(mut self, template: &str) -> Self {
         self.template = Some(template.to_string());
+        self
+    }
+
+    fn span(mut self, name: &str, fields: &[(&str, &str)]) -> Self {
+        self.spans.push(name, fields.iter().copied());
         self
     }
 }
@@ -62,6 +68,10 @@ impl Record for Rec {
     fn field(&self, path: &str) -> Option<Cow<'_, str>> {
         self.lookups.fetch_add(1, Ordering::Relaxed);
         self.fields.get(path).map(|v| Cow::Borrowed(v.as_str()))
+    }
+
+    fn spans(&self) -> &dyn Spans {
+        &self.spans
     }
 }
 
@@ -341,6 +351,13 @@ fn a_veto_drops_descendants_too() {
 // --- Profiles ---
 
 #[test]
+#[cfg(feature = "spans")]
+#[should_panic(expected = "Spans profile needs the Fields profile")]
+fn spans_needs_fields() {
+    let _ = env(&[]).profiles(&[Profile::Core, Profile::Spans]).build();
+}
+
+#[test]
 fn a_missing_profile_drops_a_rule_but_stops_a_sink_that_would_lose_a_veto() {
     let core = [Profile::Core];
     let config = load(
@@ -390,6 +407,35 @@ fn patterns_without_fields() {
         "stderr",
         &rec("app", Level::Info).template("Saved")
     ));
+}
+
+#[test]
+#[cfg(feature = "spans")]
+fn field_and_span_blocks_are_anded() {
+    let config = load(env(&[(
+        "LOG_STDERR",
+        "warning, app[request{user=5}]{action=save}=debug",
+    )]));
+    let both = rec("app", Level::Debug)
+        .field("action", "save")
+        .span("request", &[("user", "5")]);
+    let no_span = rec("app", Level::Debug).field("action", "save");
+    let other_user = rec("app", Level::Debug)
+        .field("action", "save")
+        .span("request", &[("user", "6")]);
+    assert!(allows(&config, "stderr", &both));
+    assert!(!allows(&config, "stderr", &no_span));
+    assert!(!allows(&config, "stderr", &other_user));
+}
+
+#[test]
+#[cfg(feature = "spans")]
+fn repeated_span_names_keep_their_own_fields() {
+    let config = load(env(&[("LOG_STDERR", "warning, [request{user=5}]=debug")]));
+    let outer = rec("app", Level::Debug)
+        .span("request", &[("user", "6")])
+        .span("request", &[("user", "5")]);
+    assert!(allows(&config, "stderr", &outer));
 }
 
 // --- Export and lint ---
