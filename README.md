@@ -3,6 +3,9 @@
 [CLOGD (Compact Log Directives)](https://github.com/clogd/clogd-spec) for Rust: decide through
 `LOG_*` environment variables which records reach which sink.
 
+Implements [CLOGD 0.2](https://clogd.github.io/spec/0.2/): every profile with the default features
+(`clogd 0.2 core+fields+patterns+spans`), Core only without them.
+
 | Crate | What |
 | --- | --- |
 | [`clogd`](clogd) | The configuration: reads the variables, compiles a filter per sink. The Fields, Patterns and Spans profiles are cargo features, all on by default. |

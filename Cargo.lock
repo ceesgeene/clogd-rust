@@ -30,7 +30,9 @@ dependencies = [
 
 [[package]]
 name = "clogd-spec"
-version = "0.1.0"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fa313dadfd36c54b800d59e8a2513909773ceb05fa0f06001061f5334c8bfcf"
 
 [[package]]
 name = "itoa"

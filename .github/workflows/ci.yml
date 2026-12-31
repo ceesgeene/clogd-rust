@@ -36,28 +36,30 @@ jobs:
           - { crate: clogd-log, features: "" }
           - { crate: clogd-log, features: "--no-default-features" }
           - { crate: clogd-log, features: "--no-default-features --features fields,patterns" }
-    defaults:
-      run:
-        working-directory: clogd-rust
     steps:
       - uses: actions/checkout@v7
-        with:
-          path: clogd-rust
-      # The clogd-spec crate (the conformance vectors) comes from the spec repository of the same
-      # owner, until it is published.
-      - uses: actions/checkout@v7
-        with:
-          repository: ${{ github.repository_owner }}/clogd-spec
-          path: clogd-spec
-      - name: Use the checked-out clogd-spec
-        run: |
-          mkdir -p .cargo
-          printf '[patch."https://github.com/clogd/clogd-spec"]\nclogd-spec = { path = "%s/clogd-spec" }\n' "$GITHUB_WORKSPACE" > .cargo/config.toml
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
       - run: cargo test -p ${{ matrix.crate }} ${{ matrix.features }}
       - run: cargo clippy -p ${{ matrix.crate }} --all-targets ${{ matrix.features }} -- -D warnings
+
+  msrv:
+    name: MSRV (Rust 1.75)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@1.75
+      - run: cargo test --workspace --locked
+
+  package:
+    name: Package
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      # clogd-log can only be packaged once clogd is on crates.io in the same version.
+      - run: cargo publish --dry-run -p clogd
 
   text:
     name: Text
