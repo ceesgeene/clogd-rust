@@ -2,7 +2,8 @@
 
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
-use std::sync::RwLock;
+
+use arc_swap::ArcSwap;
 
 use crate::condition::{all, ChannelMatch, Condition, Lookup};
 use crate::parser::Parser;
@@ -11,13 +12,14 @@ use crate::{Directive, Level, Record};
 
 /// What a channel needs: the range of its static rule (or the default), and the rules with
 /// conditions that match its name, most specific first.
+#[derive(Clone)]
 struct ForChannel {
     range: Range,
     conditional: Vec<usize>,
 }
 
-/// One sink's compiled filter. `Send + Sync`: the per-channel cache sits behind an `RwLock`,
-/// read on every call and written once per new channel.
+/// One sink's compiled filter. `Send + Sync`: the per-channel cache is an immutable map behind an
+/// `ArcSwap`, read without a lock on every call; a new channel swaps in a copy with it added.
 pub struct Filter {
     default: Range,
     /// Most specific first.
@@ -27,7 +29,7 @@ pub struct Filter {
     /// Every other veto: each a list of conditions (AND); the list is OR'd.
     vetoes: Vec<Vec<Condition>>,
     separator: Option<String>,
-    cache: RwLock<HashMap<String, ForChannel, BuildHasherDefault<FxHasher>>>,
+    cache: ArcSwap<ChannelMap>,
 }
 
 impl Filter {
@@ -90,7 +92,7 @@ impl Filter {
             channel_vetoes,
             vetoes: other,
             separator,
-            cache: RwLock::new(HashMap::default()),
+            cache: ArcSwap::from_pointee(ChannelMap::default()),
         })
     }
 
@@ -165,19 +167,20 @@ impl Filter {
             .fold(self.default.0, u8::min)
     }
 
-    /// Runs `f` on the channel's resolution, inside the cache's lock, so a hit costs no clone.
+    /// Runs `f` on the channel's resolution. A hit reads the current map without a lock; a miss
+    /// resolves the channel and swaps in a copy of the map with it added.
     fn with_channel<T>(&self, channel: &str, f: impl FnOnce(&ForChannel) -> T) -> T {
-        if let Some(found) = self
-            .cache
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .get(channel)
-        {
+        if let Some(found) = self.cache.load().get(channel) {
             return f(found);
         }
         let resolved = self.resolve_channel(channel);
-        let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
-        f(cache.entry(channel.to_string()).or_insert(resolved))
+        self.cache.rcu(|map| {
+            let mut map = ChannelMap::clone(map);
+            map.entry(channel.to_string())
+                .or_insert_with(|| resolved.clone());
+            map
+        });
+        f(&resolved)
     }
 
     fn resolve_channel(&self, channel: &str) -> ForChannel {
@@ -231,6 +234,8 @@ fn clamp(severity: u8) -> u8 {
 /// flooding resistance here.
 #[derive(Default)]
 struct FxHasher(u64);
+
+type ChannelMap = HashMap<String, ForChannel, BuildHasherDefault<FxHasher>>;
 
 impl Hasher for FxHasher {
     fn write(&mut self, bytes: &[u8]) {

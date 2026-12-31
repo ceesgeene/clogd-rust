@@ -18,6 +18,7 @@ patterns = ["dep:regex"]    # ~P, T~P, /regex, include and exclude variables
 spans = ["fields"]          # span blocks hold field filters
 
 [dependencies]
+arc-swap = "1.7"
 regex = { version = "1", optional = true }
 
 [dev-dependencies]
