@@ -1,7 +1,9 @@
 //! One sink's compiled filter.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::hash::{BuildHasherDefault, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::RwLock;
 
 use crate::condition::{all, ChannelMatch, Condition, Lookup};
@@ -11,6 +13,7 @@ use crate::{Directive, Level, Record};
 
 /// What a channel needs: the range of its static rule (or the default), and the rules with
 /// conditions that match its name, most specific first.
+#[derive(Clone)]
 struct ForChannel {
     range: Range,
     conditional: Vec<usize>,
@@ -28,6 +31,19 @@ pub struct Filter {
     vetoes: Vec<Vec<Condition>>,
     separator: Option<String>,
     cache: RwLock<HashMap<String, ForChannel, BuildHasherDefault<FxHasher>>>,
+    id: u64,
+}
+
+impl Drop for Filter {
+    /// Removes this filter's entries from the current thread's cache; other threads keep theirs
+    /// until they exit, a few entries per channel.
+    fn drop(&mut self) {
+        let _ = LOCAL.try_with(|local| {
+            if let Ok(mut local) = local.try_borrow_mut() {
+                local.remove(&self.id);
+            }
+        });
+    }
 }
 
 impl Filter {
@@ -91,6 +107,7 @@ impl Filter {
             vetoes: other,
             separator,
             cache: RwLock::new(HashMap::default()),
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
         })
     }
 
@@ -165,19 +182,36 @@ impl Filter {
             .fold(self.default.0, u8::min)
     }
 
-    /// Runs `f` on the channel's resolution, inside the cache's lock, so a hit costs no clone.
+    /// Runs `f` on the channel's resolution, from a cache of this thread's own, so a hit takes no
+    /// lock and no atomic operation. When that cache is in use further up the stack (a call from
+    /// inside `f`), the shared cache behind the `RwLock` answers instead.
     fn with_channel<T>(&self, channel: &str, f: impl FnOnce(&ForChannel) -> T) -> T {
+        LOCAL.with(|local| match local.try_borrow_mut() {
+            Ok(mut local) => {
+                let map = local.entry(self.id).or_default();
+                if let Some(found) = map.get(channel) {
+                    return f(found);
+                }
+                let resolved = self.shared(channel);
+                f(map.entry(channel.to_string()).or_insert(resolved))
+            }
+            Err(_) => f(&self.shared(channel)),
+        })
+    }
+
+    /// The channel's resolution from the cache every thread shares, resolved once per channel.
+    fn shared(&self, channel: &str) -> ForChannel {
         if let Some(found) = self
             .cache
             .read()
             .unwrap_or_else(|e| e.into_inner())
             .get(channel)
         {
-            return f(found);
+            return found.clone();
         }
         let resolved = self.resolve_channel(channel);
         let mut cache = self.cache.write().unwrap_or_else(|e| e.into_inner());
-        f(cache.entry(channel.to_string()).or_insert(resolved))
+        cache.entry(channel.to_string()).or_insert(resolved).clone()
     }
 
     fn resolve_channel(&self, channel: &str) -> ForChannel {
@@ -252,4 +286,12 @@ impl Hasher for FxHasher {
     fn finish(&self) -> u64 {
         self.0
     }
+}
+
+static NEXT_ID: AtomicU64 = AtomicU64::new(0);
+
+type ChannelMap = HashMap<String, ForChannel, BuildHasherDefault<FxHasher>>;
+
+thread_local! {
+    static LOCAL: RefCell<HashMap<u64, ChannelMap, BuildHasherDefault<FxHasher>>> = RefCell::new(HashMap::default());
 }
